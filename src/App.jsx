@@ -34,6 +34,13 @@ const CATEGORY_META = {
 };
 const CAT_KEYS = Object.keys(CATEGORY_META);
 
+const PUBLICO_META = {
+  feminino: { label: 'Feminino' },
+  masculino: { label: 'Masculino' },
+  infantil: { label: 'Infantil' },
+};
+const PUBLICO_KEYS = Object.keys(PUBLICO_META);
+
 const DEFAULT_CONFIG = {
   adminPassword: 'charme2026',
   whatsappNumber: '',
@@ -68,10 +75,10 @@ const configToRow = (cfg) => ({
   hero_image: cfg.heroImage,
 });
 
-const rowToProduct = (row) => ({ ...row, originalPrice: row.original_price ?? null });
+const rowToProduct = (row) => ({ ...row, originalPrice: row.original_price ?? null, publico: row.publico || 'feminino' });
 const productToRow = (p) => {
   const { originalPrice, ...rest } = p;
-  return { ...rest, original_price: originalPrice ? Number(originalPrice) : null };
+  return { ...rest, original_price: originalPrice ? Number(originalPrice) : null, publico: p.publico || 'feminino' };
 };
 
 function resizeImage(file, maxDim = 640, quality = 0.82) {
@@ -103,6 +110,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState(false);
 
+  const [publico, setPublico] = useState('feminino');
   const [category, setCategory] = useState('todas');
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -242,7 +250,8 @@ export default function App() {
     setCart([]); setCheckoutOpen(false); setCartOpen(false); setConfirmedOrder(order);
   };
 
-  const visibleProducts = products.filter((p) => category === 'todas' || p.category === category);
+  const productsByPublico = products.filter((p) => (p.publico || 'feminino') === publico);
+  const visibleProducts = productsByPublico.filter((p) => category === 'todas' || p.category === category);
 
   if (loading) {
     return <div style={{ background: '#15120F', minHeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C9A567', fontFamily: 'Jost, sans-serif' }}>Carregando…</div>;
@@ -253,7 +262,8 @@ export default function App() {
       <Style />
       {page === 'shop' && (
         <Shop
-          products={visibleProducts} category={category} setCategory={setCategory}
+          products={visibleProducts} carouselProducts={productsByPublico} publico={publico} setPublico={setPublico}
+          category={category} setCategory={setCategory}
           addToCart={addToCart} cart={cart} cartOpen={cartOpen} setCartOpen={setCartOpen}
           updateQty={updateQty} removeFromCart={removeFromCart} cartTotal={cartTotal} cartCount={cartCount}
           detailProduct={detailProduct} setDetailProduct={setDetailProduct}
@@ -333,7 +343,7 @@ function CategoryCarousel({ catKey, products, onOpen, onAdd, onVerMais }) {
   );
 }
 
-function Shop({ products, category, setCategory, addToCart, cart, cartOpen, setCartOpen,
+function Shop({ products, carouselProducts, publico, setPublico, category, setCategory, addToCart, cart, cartOpen, setCartOpen,
   updateQty, removeFromCart, cartTotal, cartCount, detailProduct, setDetailProduct,
   checkoutOpen, setCheckoutOpen, finalizeOrder, confirmedOrder, setConfirmedOrder,
   myOrdersOpen, setMyOrdersOpen, orders, goAdmin, storageError, config }) {
@@ -385,13 +395,25 @@ function Shop({ products, category, setCategory, addToCart, cart, cartOpen, setC
         </section>
       )}
 
+      <nav className="publico-tabs">
+        {PUBLICO_KEYS.map((k) => (
+          <button
+            key={k}
+            className={"publico-tab" + (publico === k ? ' active' : '')}
+            onClick={() => { setPublico(k); setCategory('todas'); }}
+          >
+            {PUBLICO_META[k].label}
+          </button>
+        ))}
+      </nav>
+
       <section className="about">
         <p>{config.sobreTexto}</p>
       </section>
 
       {CAT_KEYS.map((k) => (
         <CategoryCarousel
-          key={k} catKey={k} products={products} onOpen={setDetailProduct} onAdd={addToCart}
+          key={k} catKey={k} products={carouselProducts} onOpen={setDetailProduct} onAdd={addToCart}
           onVerMais={(catKey) => { setCategory(catKey); document.getElementById('colecao')?.scrollIntoView({ behavior: 'smooth' }); }}
         />
       ))}
@@ -626,7 +648,7 @@ function AdminLogin({ loginPass, setLoginPass, loginError, onBack, onSubmit }) {
 
 /* ==================================================================== ADMIN */
 function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, deleteProduct, adjustStock, updateOrderStatus, saveConfig, editingProduct, setEditingProduct, onExit }) {
-  const blankProduct = { id: '', name: '', category: CAT_KEYS[0], price: '', originalPrice: '', stock: '', image: '', description: '' };
+  const blankProduct = { id: '', name: '', category: CAT_KEYS[0], publico: 'feminino', price: '', originalPrice: '', stock: '', image: '', description: '' };
 
   const totalRevenue = orders.reduce((s, o) => s + Number(o.total), 0);
   const lowStock = products.filter((p) => p.stock <= 3);
@@ -697,7 +719,7 @@ function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, d
               return (
                 <div key={p.id} className="admin-product-row">
                   <div className="admin-product-visual">{p.image ? <img src={p.image} alt={p.name} /> : meta.icon({ className: 'card-icon' })}</div>
-                  <div className="admin-product-info"><span className="card-name">{p.name}</span><span className="card-cat">{meta.label}</span></div>
+                  <div className="admin-product-info"><span className="card-name">{p.name}</span><span className="card-cat">{meta.label} · {(PUBLICO_META[p.publico] || PUBLICO_META.feminino).label}</span></div>
                   <span>{fmt(p.price)}</span>
                   <div className="stock-adjust">
                     <button onClick={() => adjustStock(p.id, -1)} title="Registrar venda fora do site">−</button>
@@ -748,6 +770,11 @@ function ProductForm({ product, onSave }) {
       <label>Categoria
         <select value={form.category} onChange={(e) => set('category', e.target.value)}>
           {CAT_KEYS.map((k) => <option key={k} value={k}>{CATEGORY_META[k].label}</option>)}
+        </select>
+      </label>
+      <label>Público
+        <select value={form.publico || 'feminino'} onChange={(e) => set('publico', e.target.value)}>
+          {PUBLICO_KEYS.map((k) => <option key={k} value={k}>{PUBLICO_META[k].label}</option>)}
         </select>
       </label>
       <label>Preço (R$)<input type="number" step="0.01" value={form.price} onChange={(e) => set('price', e.target.value)} /></label>
@@ -894,6 +921,10 @@ function Style() {
       .hero-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; }
       .hero-scrim { position:absolute; inset:0; background:linear-gradient(180deg, rgba(21,18,15,0.15) 0%, rgba(21,18,15,0.55) 55%, rgba(21,18,15,0.96) 100%); z-index:1; }
       .hero-image-content { position:relative; z-index:2; width:100%; padding:40px 24px 48px; }
+
+      .publico-tabs { display:flex; gap:8px; justify-content:center; padding:22px 20px 4px; }
+      .publico-tab { background:none; border:1px solid #3a332b; color:var(--muted); padding:9px 22px; border-radius:999px; font-size:12.5px; letter-spacing:1px; text-transform:uppercase; }
+      .publico-tab.active { border-color:var(--gold); color:#1a1510; background:var(--gold); font-weight:500; }
 
       .carousel-section { padding:10px 0 36px; }
       .carousel-head { padding:0 28px; margin-bottom:16px; }
