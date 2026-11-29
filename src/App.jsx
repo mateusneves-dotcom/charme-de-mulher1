@@ -64,7 +64,12 @@ CATEGORY_META.broches = { label: 'Broches', icon: icon(<>
 const CAT_KEYS = Object.keys(CATEGORY_META);
 
 /* categorias que NÃO podem aparecer em certos públicos (ex.: piercing não é infantil) */
-const CATEGORY_BLOCKED_FOR = { piercings: ['infantil'] };
+const CATEGORY_BLOCKED_FOR = {
+  piercings: ['infantil'],
+  tornozeleiras: ['infantil', 'masculino'],
+  broches: ['infantil', 'masculino'],
+  pingentes: ['masculino'],
+};
 const isAllowed = (cat, pub) => !(CATEGORY_BLOCKED_FOR[cat] || []).includes(pub);
 const norm = (t) => (t || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -158,6 +163,7 @@ export default function App() {
   const [loginPass, setLoginPass] = useState('');
   const [loginError, setLoginError] = useState('');
   const [adminTab, setAdminTab] = useState('pedidos');
+  const [reviews, setReviews] = useState([]);
   const [editingProduct, setEditingProduct] = useState(null);
 
   /* --------- acesso do lojista pelo endereço #admin --------- */
@@ -174,6 +180,33 @@ export default function App() {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
     setPage('shop');
+  };
+
+  /* --------- avaliações (carregam à parte: se a tabela ainda não existir, a loja continua normal) --------- */
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('avaliacoes').select('*').order('created_at', { ascending: false });
+        if (!error && data) setReviews(data);
+      } catch (e) { console.error(e); }
+    })();
+  }, []);
+  const submitReview = async ({ nome, nota, texto, foto }) => {
+    try {
+      const row = { id: uid(), nome, nota, texto, foto: foto || null, aprovado: false };
+      const { error } = await supabase.from('avaliacoes').insert(row);
+      if (error) throw error;
+      setReviews((r) => [{ ...row, created_at: new Date().toISOString() }, ...r]);
+      return true;
+    } catch (e) { console.error(e); return false; }
+  };
+  const approveReview = async (id, aprovado) => {
+    const { error } = await supabase.from('avaliacoes').update({ aprovado }).eq('id', id);
+    if (!error) setReviews((r) => r.map((x) => x.id === id ? { ...x, aprovado } : x));
+  };
+  const deleteReview = async (id) => {
+    const { error } = await supabase.from('avaliacoes').delete().eq('id', id);
+    if (!error) setReviews((r) => r.filter((x) => x.id !== id));
   };
 
   /* --------- carregar dados do Supabase --------- */
@@ -322,6 +355,7 @@ export default function App() {
           confirmedOrder={confirmedOrder} setConfirmedOrder={setConfirmedOrder}
           myOrdersOpen={myOrdersOpen} setMyOrdersOpen={setMyOrdersOpen} orders={orders}
           goAdmin={() => setPage('admin-login')} storageError={storageError} config={config}
+          reviews={reviews.filter((r) => r.aprovado)} submitReview={submitReview}
         />
       )}
       {page === 'admin-login' && (
@@ -338,6 +372,7 @@ export default function App() {
           saveProduct={saveProduct} deleteProduct={deleteProduct} adjustStock={adjustStock}
           updateOrderStatus={updateOrderStatus} saveConfig={saveConfig}
           editingProduct={editingProduct} setEditingProduct={setEditingProduct} onExit={leaveAdmin}
+          reviews={reviews} approveReview={approveReview} deleteReview={deleteReview}
         />
       )}
     </div>
@@ -400,7 +435,7 @@ function CategoryCarousel({ catKey, products, onOpen, onAdd, onVerMais }) {
 function Shop({ products, carouselProducts, allProducts, publico, setPublico, category, setCategory, addToCart, cart, cartOpen, setCartOpen,
   updateQty, removeFromCart, cartTotal, cartCount, detailProduct, setDetailProduct,
   checkoutOpen, setCheckoutOpen, finalizeOrder, confirmedOrder, setConfirmedOrder,
-  myOrdersOpen, setMyOrdersOpen, orders, goAdmin, storageError, config }) {
+  myOrdersOpen, setMyOrdersOpen, orders, goAdmin, storageError, config, reviews, submitReview }) {
 
   const heroRef = useRef(null);
   const [shown, setShown] = useState(12);
@@ -530,14 +565,15 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
       )}
 
       {config.heroImage ? (
-        <section className="hero hero-image-mode" ref={heroRef}>
-          <img className="hero-bg" src={config.heroImage} alt="" />
-          <div className="hero-scrim" />
-          <div className="hero-image-content">
+        <section className="hero-photo" ref={heroRef}>
+          <div className="hero-photo-frame">
+            <img className="hero-photo-img" src={config.heroImage} alt="Charme de Mulher — semijoias" />
+            <a href="#colecao" className="hero-cta hero-photo-cta">Ver coleção</a>
+          </div>
+          <div className="hero-photo-text">
             <p className="hero-eyebrow">Coleção atual</p>
-            <h1 className="hero-title">Semijoias que<br />transformam<br />qualquer look</h1>
+            <h1 className="hero-title">Semijoias que transformam qualquer look</h1>
             <p className="hero-sub">Peças folheadas a ouro, pensadas para durar e brilhar no seu dia a dia.</p>
-            <a href="#colecao" className="hero-cta">Ver coleção</a>
           </div>
         </section>
       ) : (
@@ -585,6 +621,11 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
         <button className="grid-more" onClick={() => setShown((n) => n + 12)}>Ver mais peças</button>
       )}
 
+      <ReviewsSection reviews={reviews} onSubmit={submitReview} />
+
+      <a className="wa-float" href={config.whatsappNumber ? `https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent('Olá! Vim pelo site da Charme de Mulher.')}` : 'https://www.instagram.com/charmedemulher.semijoias/'} target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp">
+        <svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16.04 3C9.4 3 4 8.38 4 15.01c0 2.12.55 4.19 1.6 6.01L4 28l7.17-1.88a12.02 12.02 0 0 0 4.87 1.02h.01C22.68 27.14 28 21.76 28 15.13 28 8.5 22.68 3 16.04 3zm0 22.1h-.01a10 10 0 0 1-5.1-1.4l-.37-.22-3.78.99 1.01-3.69-.24-.38a9.95 9.95 0 0 1-1.52-5.3c0-5.5 4.5-9.97 10.03-9.97 5.52 0 10.02 4.47 10.02 9.97 0 5.5-4.5 10-10.04 10zm5.5-7.47c-.3-.15-1.78-.88-2.06-.98-.28-.1-.48-.15-.68.15-.2.3-.78.98-.96 1.18-.18.2-.35.23-.65.08-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.18-.3-.02-.46.13-.61.14-.13.3-.35.45-.53.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.53-.08-.15-.68-1.64-.93-2.25-.24-.58-.49-.5-.68-.51h-.58c-.2 0-.53.08-.8.38-.28.3-1.05 1.03-1.05 2.5s1.08 2.9 1.23 3.1c.15.2 2.12 3.23 5.14 4.53.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.78-.73 2.03-1.43.25-.7.25-1.3.18-1.43-.08-.13-.28-.2-.58-.35z"/></svg>
+      </a>
       <footer className="footer">
         <div className="logo-ring small"><span>CM</span></div>
         <p>Charme de Mulher — semijoias que transformam qualquer look.</p>
@@ -706,6 +747,83 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
   );
 }
 
+/* ---------- avaliações dos clientes ---------- */
+function ReviewsSection({ reviews, onSubmit }) {
+  const [open, setOpen] = useState(false);
+  const [nome, setNome] = useState('');
+  const [nota, setNota] = useState(5);
+  const [texto, setTexto] = useState('');
+  const [foto, setFoto] = useState('');
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState('');
+  const close = () => { setOpen(false); setDone(false); setErr(''); };
+  const pickPhoto = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try { setFoto(await resizeImage(f, 700, 0.8)); } catch {}
+  };
+  const send = async () => {
+    if (!nome.trim() || !texto.trim()) { setErr('Preencha seu nome e escreva sua avaliação.'); return; }
+    setSending(true); setErr('');
+    const ok = await onSubmit({ nome: nome.trim(), nota, texto: texto.trim(), foto });
+    setSending(false);
+    if (ok) { setDone(true); setNome(''); setTexto(''); setFoto(''); setNota(5); }
+    else setErr('Não foi possível enviar agora. Tente novamente em instantes.');
+  };
+  return (
+    <section className="reviews">
+      <div className="reviews-rule" />
+      <h2 className="reviews-title">Avaliação dos Clientes</h2>
+      {reviews.length > 0 ? (
+        <div className="reviews-grid">
+          {reviews.map((r) => (
+            <article key={r.id} className="review-card">
+              {r.foto && <img src={r.foto} alt={`Foto enviada por ${r.nome}`} className="review-photo" loading="lazy" />}
+              <div className="review-name">{r.nome}</div>
+              <div className="review-stars" aria-label={`${r.nota} de 5 estrelas`}>{'★'.repeat(r.nota || 5)}{'☆'.repeat(5 - (r.nota || 5))}</div>
+              <p className="review-text">{r.texto}</p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="reviews-empty">Seja a primeira a deixar sua avaliação.</p>
+      )}
+      <button className="hero-cta" onClick={() => setOpen(true)}>Deixe sua avaliação</button>
+
+      {open && (
+        <div className="overlay" onClick={close}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={close}>×</button>
+            {done ? (
+              <div className="checkout" style={{ textAlign: 'center' }}>
+                <h2>Obrigada! 💛</h2>
+                <p className="admin-hint">Sua avaliação foi enviada e aparecerá na loja assim que for aprovada.</p>
+                <button className="hero-cta full" onClick={close}>Fechar</button>
+              </div>
+            ) : (
+              <div className="checkout">
+                <h2>Deixe sua avaliação</h2>
+                <label>Seu nome<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Como quer aparecer" maxLength={60} /></label>
+                <div className="star-pick" role="radiogroup" aria-label="Nota">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button key={n} type="button" className={n <= nota ? 'on' : ''} onClick={() => setNota(n)} aria-label={`${n} estrelas`}>★</button>
+                  ))}
+                </div>
+                <label>Sua avaliação<textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} maxLength={400} placeholder="Conte como foi sua experiência" /></label>
+                <label>Foto (opcional)<input type="file" accept="image/*" onChange={pickPhoto} /></label>
+                {foto && <img src={foto} alt="Prévia" className="review-preview" />}
+                {err && <p className="form-err">{err}</p>}
+                <button className="hero-cta full" onClick={send} disabled={sending}>{sending ? 'Enviando…' : 'Enviar avaliação'}</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function buildWhatsAppMessage(order) {
   const items = order.items.map((i) => `${i.qty}x ${i.name} (${fmt(i.price * i.qty)})`).join('\n');
   const entregaLinha = order.customer.deliveryMethod === 'retirada'
@@ -800,7 +918,7 @@ function AdminLogin({ loginPass, setLoginPass, loginError, onBack, onSubmit }) {
 }
 
 /* ==================================================================== ADMIN */
-function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, deleteProduct, adjustStock, updateOrderStatus, saveConfig, editingProduct, setEditingProduct, onExit }) {
+function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, deleteProduct, adjustStock, updateOrderStatus, saveConfig, editingProduct, setEditingProduct, onExit, reviews, approveReview, deleteReview }) {
   const blankProduct = { id: '', name: '', category: CAT_KEYS[0], publico: 'feminino', price: '', originalPrice: '', stock: '', image: '', description: '' };
 
   const totalRevenue = orders.reduce((s, o) => s + Number(o.total), 0);
@@ -826,6 +944,7 @@ function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, d
       <nav className="admin-tabs">
         <button className={adminTab === 'pedidos' ? 'active' : ''} onClick={() => setAdminTab('pedidos')}>Pedidos</button>
         <button className={adminTab === 'produtos' ? 'active' : ''} onClick={() => setAdminTab('produtos')}>Produtos e estoque</button>
+        <button className={adminTab === 'avaliacoes' ? 'active' : ''} onClick={() => setAdminTab('avaliacoes')}>Avaliações{reviews.filter((r) => !r.aprovado).length > 0 ? ` (${reviews.filter((r) => !r.aprovado).length})` : ''}</button>
         <button className={adminTab === 'config' ? 'active' : ''} onClick={() => setAdminTab('config')}>Configurações</button>
       </nav>
 
@@ -890,6 +1009,28 @@ function Admin({ products, orders, config, adminTab, setAdminTab, saveProduct, d
         </section>
       )}
 
+      {adminTab === 'avaliacoes' && (
+        <section className="admin-products">
+          <p className="admin-hint">As avaliações enviadas pelos clientes ficam aqui aguardando. Só aparecem na loja depois que você aprovar.</p>
+          {reviews.length === 0 && <p className="admin-hint">Nenhuma avaliação ainda.</p>}
+          <div className="admin-product-list">
+            {reviews.map((r) => (
+              <div key={r.id} className="review-admin-row">
+                {r.foto ? <img src={r.foto} alt="" className="review-admin-img" /> : <div className="review-admin-img empty">★</div>}
+                <div className="review-admin-body">
+                  <strong>{r.nome}</strong> <span className="review-stars">{'★'.repeat(r.nota || 5)}</span>
+                  <p>{r.texto}</p>
+                  <span className={r.aprovado ? 'rv-tag ok' : 'rv-tag wait'}>{r.aprovado ? 'Publicada' : 'Aguardando aprovação'}</span>
+                </div>
+                <div className="review-admin-actions">
+                  <button className="hero-cta" onClick={() => approveReview(r.id, !r.aprovado)}>{r.aprovado ? 'Ocultar' : 'Aprovar'}</button>
+                  <button className="admin-back" onClick={() => { if (window.confirm('Excluir esta avaliação?')) deleteReview(r.id); }}>Excluir</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {adminTab === 'config' && <SettingsForm config={config} onSave={saveConfig} />}
 
       {editingProduct && (
@@ -1231,7 +1372,9 @@ function Style() {
       .stat { background:var(--bg-soft); border:1px solid var(--line); border-radius:4px; padding:16px; }
       .stat-label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
       .stat-value { font-family:'Cormorant Garamond',serif; font-size:26px; color:var(--gold); }
-      .admin-tabs { display:flex; gap:10px; margin-bottom:20px; border-bottom:1px solid var(--line); }
+      .admin-tabs { display:flex; gap:10px; margin-bottom:20px; border-bottom:1px solid var(--line); overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+      .admin-tabs::-webkit-scrollbar { display:none; }
+      .admin-tabs button { white-space:nowrap; flex-shrink:0; }
       .admin-tabs button { background:none; border:none; color:var(--muted); padding:10px 4px; margin-right:20px; border-bottom:2px solid transparent; font-size:14px; }
       .admin-tabs button.active { color:var(--gold); border-color:var(--gold); }
       .admin-hint { color:var(--muted); font-size:12px; margin:8px 0 16px; }
@@ -1266,6 +1409,46 @@ function Style() {
         .admin-product-row { grid-template-columns:44px 1fr; }
         .admin-product-actions,.stock-adjust { grid-column:1/-1; }
       }
+      @media (max-width:380px) {
+        .main-nav { gap:10px; padding:0 4px; } .nav-link { font-size:12px; letter-spacing:0; gap:3px; } .carousel-head { flex-wrap:wrap; } .ver-mais-btn { padding:8px 14px; font-size:10.5px; letter-spacing:1px; } .brand-name { font-size:16px; }
+      }
+      @media (max-width:640px) {
+        .main-nav { position:relative; } .nav-item { position:static; } .nav-dropdown { left:10px; right:10px; transform:none; min-width:0; max-height:70vh; overflow-y:auto; }
+      }
+      .wa-float { position:fixed; right:16px; bottom:20px; width:56px; height:56px; border-radius:50%; background:#25D366; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px -4px rgba(0,0,0,0.35); z-index:60; transition:transform .2s; }
+      .wa-float:hover { transform:scale(1.07); }
+      @media (max-width:640px) { .wa-float { right:12px; bottom:16px; width:52px; height:52px; } }
+      .reviews { text-align:center; padding:56px 20px 64px; max-width:1180px; margin:0 auto; }
+      .reviews-rule { width:70px; height:2px; background:linear-gradient(90deg,transparent,var(--gold-soft),transparent); margin:0 auto 22px; }
+      .cdm-root .reviews-title { font-size:clamp(28px,4vw,38px); margin:0 0 34px; font-weight:500; }
+      .reviews-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:20px; margin-bottom:34px; text-align:left; }
+      .review-card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:22px 24px; }
+      .review-photo { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; margin-bottom:14px; }
+      .review-name { font-weight:600; color:var(--cream); }
+      .review-stars { color:var(--gold-soft); letter-spacing:2px; font-size:15px; margin:2px 0 8px; }
+      .review-text { color:var(--muted); font-size:14px; line-height:1.55; margin:0; overflow-wrap:anywhere; }
+      .reviews-empty { color:var(--muted); margin-bottom:26px; }
+      .checkout h2 { margin-bottom:16px; }
+      .reviews .checkout label { text-align:left; }
+      .star-pick { display:flex; gap:6px; margin:4px 0 12px; }
+      .star-pick button { background:none; border:none; font-size:30px; color:var(--line-strong); padding:0; line-height:1; }
+      .star-pick button.on { color:var(--gold-soft); }
+      .review-preview { width:100%; max-height:180px; object-fit:cover; border-radius:10px; margin-bottom:10px; }
+      .review-admin-row { display:grid; grid-template-columns:72px 1fr auto; gap:14px; align-items:start; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
+      .review-admin-img { width:72px; height:72px; border-radius:10px; object-fit:cover; background:var(--blush); display:flex; align-items:center; justify-content:center; color:var(--gold-soft); font-size:26px; }
+      .review-admin-body p { margin:4px 0 8px; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
+      .review-admin-actions { display:flex; flex-direction:column; gap:8px; }
+      .rv-tag { font-size:11px; letter-spacing:1px; text-transform:uppercase; padding:3px 10px; border-radius:999px; }
+      .rv-tag.ok { background:#E6F0E2; color:#4B6B42; } .rv-tag.wait { background:#F8EBD3; color:#8A6420; }
+      @media (max-width:640px) { .review-admin-row { grid-template-columns:56px 1fr; } .review-admin-img { width:56px; height:56px; } .review-admin-actions { grid-column:1/-1; flex-direction:row; } }
+      .hero-photo-frame { position:relative; height:clamp(300px,44vw,560px); background:#3A2E29; overflow:hidden; }
+      .hero-photo-img { width:100%; height:100%; object-fit:cover; object-position:center 25%; display:block; }
+      .hero-photo-cta { position:absolute; right:clamp(16px,4vw,48px); bottom:clamp(16px,3vw,36px); box-shadow:0 8px 22px -8px rgba(0,0,0,0.5); }
+      .hero-photo-text { text-align:center; padding:42px 24px 46px; background:linear-gradient(180deg,#F5E6E0 0%, #FBF7F2 100%); }
+      .hero-photo-text .hero-eyebrow { margin-bottom:12px; }
+      .cdm-root .hero-photo-text .hero-title { font-size:clamp(28px,4.2vw,48px); max-width:760px; margin:0 auto 14px; }
+      .hero-photo-text .hero-sub { margin:0 auto; }
+      @media (max-width:640px) { .hero-photo-cta { right:50%; transform:translateX(50%); padding:12px 28px; } .hero-photo-cta:hover { transform:translateX(50%); } .hero-photo-text { padding:30px 20px 34px; } }
     `}</style>
   );
 }
