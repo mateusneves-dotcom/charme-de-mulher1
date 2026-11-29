@@ -423,14 +423,15 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
     setPublico(pub); setCategory(cat); setOpenMenu(null);
     setTimeout(() => document.getElementById('colecao')?.scrollIntoView({ behavior: 'smooth' }), 60);
   };
-  const catsOf = (pub) => CAT_KEYS.filter((c) => isAllowed(c, pub) && allProducts.some((p) => (p.publico || 'feminino') === pub && p.category === c));
+  const catsOf = (pub) => CAT_KEYS.filter((c) => isAllowed(c, pub));
+  const hasItems = (pub, c) => allProducts.some((p) => (p.publico || 'feminino') === pub && p.category === c);
   const q = norm(query.trim());
   const results = q
     ? allProducts.filter((p) => isAllowed(p.category, p.publico || 'feminino') && norm([p.name, p.description, (CATEGORY_META[p.category] || {}).label, (PUBLICO_META[p.publico || 'feminino'] || {}).label].join(' ')).includes(q)).slice(0, 30)
     : [];
   const waPersonalizado = config.whatsappNumber
     ? `https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent('Olá! Gostaria de uma peça personalizada da Charme de Mulher.')}`
-    : null;
+    : 'https://www.instagram.com/charmedemulher.semijoias/';
   useEffect(() => { setShown(12); }, [category, publico]);
 
   return (
@@ -484,24 +485,18 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
                 </button>
                 {openMenu === k && (
                   <div className="nav-dropdown">
-                    {cats.length > 0 ? (
-                      <>
-                        <button className="nav-dd-item strong" onClick={() => goTo(k, 'todas')}>Ver tudo</button>
-                        {cats.map((c) => (
-                          <button key={c} className="nav-dd-item" onClick={() => goTo(k, c)}>{CATEGORY_META[c].label}</button>
-                        ))}
-                      </>
-                    ) : (
-                      <span className="nav-dd-empty">Em breve</span>
-                    )}
+                    <button className="nav-dd-item strong" onClick={() => goTo(k, 'todas')}>Ver tudo</button>
+                    {cats.map((c) => (
+                      <button key={c} className={"nav-dd-item" + (hasItems(k, c) ? '' : ' soon')} onClick={() => goTo(k, c)}>
+                        {CATEGORY_META[c].label}{!hasItems(k, c) && <em>em breve</em>}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
             );
           })}
-          {waPersonalizado && (
-            <a className="nav-link" href={waPersonalizado} target="_blank" rel="noopener noreferrer">Personalizado</a>
-          )}
+          <a className="nav-link" href={waPersonalizado} target="_blank" rel="noopener noreferrer">Personalizado</a>
         </nav>
       </div>
 
@@ -575,7 +570,7 @@ function Shop({ products, carouselProducts, allProducts, publico, setPublico, ca
       </div>
 
       <nav className="filters">
-        {[{ key: 'todas', label: 'Todas' }, ...CAT_KEYS.filter((k) => carouselProducts.some((p) => p.category === k)).map((k) => ({ key: k, label: CATEGORY_META[k].label }))].map((c) => (
+        {[{ key: 'todas', label: 'Todas' }, ...CAT_KEYS.filter((k) => k === category || carouselProducts.some((p) => p.category === k)).map((k) => ({ key: k, label: CATEGORY_META[k].label }))].map((c) => (
           <button key={c.key} className={"filter-chip" + (category === c.key ? ' active' : '')} onClick={() => setCategory(c.key)}>{c.label}</button>
         ))}
       </nav>
@@ -1071,6 +1066,8 @@ function Style() {
       .nav-dd-item { background:none; border:none; text-align:left; padding:10px 14px; border-radius:8px; font-size:14px; color:var(--cream); }
       .nav-dd-item:hover { background:var(--blush); }
       .nav-dd-item.strong { color:var(--gold); font-weight:500; border-bottom:1px solid var(--line); border-radius:8px 8px 0 0; margin-bottom:4px; }
+      .nav-dd-item.soon { color:var(--muted); }
+      .nav-dd-item em { font-style:normal; font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--gold-soft); margin-left:8px; }
       .nav-dd-empty { padding:12px 14px; font-size:13px; color:var(--muted); }
 
       .search-overlay { position:fixed; inset:0; background:rgba(58,46,41,0.45); z-index:60; display:flex; justify-content:center; align-items:flex-start; padding:70px 16px 16px; }
