@@ -119,11 +119,28 @@ export default function App() {
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [myOrdersOpen, setMyOrdersOpen] = useState(false);
 
-  const [page, setPage] = useState('shop');
+  const isAdminHash = () => typeof window !== 'undefined' && window.location.hash === '#admin';
+  const [page, setPage] = useState(() => (isAdminHash() ? 'admin-login' : 'shop'));
   const [loginPass, setLoginPass] = useState('');
   const [loginError, setLoginError] = useState('');
   const [adminTab, setAdminTab] = useState('pedidos');
   const [editingProduct, setEditingProduct] = useState(null);
+
+  /* --------- acesso do lojista pelo endereço #admin --------- */
+  useEffect(() => {
+    const onHash = () => {
+      if (isAdminHash()) setPage((p) => (p === 'admin' ? p : 'admin-login'));
+      else setPage('shop');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const leaveAdmin = () => {
+    if (typeof window !== 'undefined' && window.location.hash === '#admin') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setPage('shop');
+  };
 
   /* --------- carregar dados do Supabase --------- */
   useEffect(() => {
@@ -275,7 +292,7 @@ export default function App() {
       )}
       {page === 'admin-login' && (
         <AdminLogin loginPass={loginPass} setLoginPass={setLoginPass} loginError={loginError}
-          onBack={() => setPage('shop')}
+          onBack={leaveAdmin}
           onSubmit={() => {
             if (loginPass === config.adminPassword) { setPage('admin'); setLoginError(''); setLoginPass(''); }
             else setLoginError('Senha incorreta.');
@@ -286,7 +303,7 @@ export default function App() {
         <Admin products={products} orders={orders} config={config} adminTab={adminTab} setAdminTab={setAdminTab}
           saveProduct={saveProduct} deleteProduct={deleteProduct} adjustStock={adjustStock}
           updateOrderStatus={updateOrderStatus} saveConfig={saveConfig}
-          editingProduct={editingProduct} setEditingProduct={setEditingProduct} onExit={() => setPage('shop')}
+          editingProduct={editingProduct} setEditingProduct={setEditingProduct} onExit={leaveAdmin}
         />
       )}
     </div>
@@ -435,7 +452,6 @@ function Shop({ products, carouselProducts, publico, setPublico, category, setCa
         <div className="logo-ring small"><span>CM</span></div>
         <p>Charme de Mulher — semijoias que transformam qualquer look.</p>
         <p className="footer-ig">@charmedemulher.semijoias</p>
-        <button className="admin-link" onClick={goAdmin}>Área do lojista</button>
       </footer>
 
       {detailProduct && (
